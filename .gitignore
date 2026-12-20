@@ -1,0 +1,12 @@
+# runtime build output and data (rebuilt / regenerated locally)
+bin/
+data/
+demo-music/
+*.exe
+*.db
+*.db-wal
+*.db-shm
+*.db.backup
+
+# tooling
+.workbuddy/
