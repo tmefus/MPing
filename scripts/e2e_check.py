@@ -53,6 +53,7 @@ if not today.get("tracks"):
 tracks = today["tracks"]
 print("playlist:", today["date"], "tracks", len(tracks))
 assert len(tracks) > 0
+assert not today.get("preparing"), "a generated playlist must not be marked preparing"
 ids = {t["id"] for t in tracks}
 
 t0 = tracks[0]
@@ -62,6 +63,7 @@ assert status == 200 and len(audio) > 1000
 
 etag = headers.get("ETag")
 assert etag, "audio response has no ETag"
+assert "no-cache" in headers.get("Cache-Control", ""), "audio must be revalidated against ETag"
 status, _, _ = raw(t0["audio_url"], {"If-None-Match": etag})
 print("conditional audio:", status)
 assert status == 304
@@ -72,6 +74,7 @@ assert status == 206 and len(part) == 100
 status, cover, headers = raw(t0["cover_url"])
 print("cover:", status, len(cover), "bytes", headers.get("Content-Type"))
 assert status == 200 and len(cover) > 100
+assert "no-cache" in headers.get("Cache-Control", ""), "cover must be revalidated against ETag"
 
 now_ms = int(time.time() * 1000)
 status, _ = call("POST", "/api/state", {"track_id": t0["id"], "preference": "like", "preference_at": now_ms})

@@ -82,7 +82,17 @@ func id3v23(title, artist, album string, durationMS int64) []byte {
 	}
 	var body strings.Builder
 	for _, f := range frames {
-		payload := append([]byte{0x00}, []byte(f.text)...)
+		// ID3v2.3 encoding byte: 0 = ISO-8859-1, 3 = UTF-8. Declaring
+		// ISO-8859-1 while writing UTF-8 gives readers mojibake for Chinese
+		// titles, so pick the encoding that matches the actual bytes.
+		enc := byte(0x00)
+		for _, r := range f.text {
+			if r > 0x7F {
+				enc = 0x03
+				break
+			}
+		}
+		payload := append([]byte{enc}, []byte(f.text)...)
 		payload = append(payload, 0x00)
 		var h [10]byte
 		copy(h[:4], f.id)

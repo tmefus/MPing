@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"mping/internal/demo"
 	"mping/internal/logx"
 	"mping/internal/store"
 )
@@ -362,5 +363,22 @@ func TestScanFlacKeepsTagsDurationAndEmbeddedCover(t *testing.T) {
 	}
 	if tr.CoverHash == "" || tr.CoverMIME != "image/png" {
 		t.Fatalf("scanned cover hash=%q mime=%q, want embedded png", tr.CoverHash, tr.CoverMIME)
+	}
+}
+
+// The demo generator must declare UTF-8 in its ID3v2.3 frames; writing UTF-8
+// bytes with the ISO-8859-1 flag turns Chinese titles into mojibake.
+func TestDemoFilesDeclareUTF8Tags(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := demo.Generate(dir, 1); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, "*", "*", "*.mp3"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("mp3 paths: %v %v", paths, err)
+	}
+	tags, _ := readMeta(paths[0])
+	if tags.title != "路过春天 · 01" {
+		t.Fatalf("demo title = %q, want UTF-8 Chinese title", tags.title)
 	}
 }
