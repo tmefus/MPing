@@ -1,12 +1,14 @@
-# runtime build output and data (rebuilt / regenerated locally)
+# 本地生成物：构建输出、缓存、含本机路径的配置文件
 bin/
 data/
 demo-music/
+mping.json
 *.exe
 *.db
 *.db-wal
 *.db-shm
 *.db.backup
+*.cover
 
 # tooling
 .workbuddy/

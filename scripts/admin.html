@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPing · 电脑端</title>
+<style>
+  :root { color-scheme: light; --bg:#f6f7f9; --card:#fff; --line:#e3e6eb; --text:#1f2329; --muted:#78808c; --accent:#2563eb; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:18px 28px }
+  h1 { margin:0; font-size:20px; font-weight:650 }
+  header p { margin:4px 0 0; color:var(--muted); font-size:13px }
+  main { max-width:1120px; margin:24px auto 60px; padding:0 20px; display:grid; gap:18px; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px 22px }
+  .wide { grid-column:1/-1 }
+  h2 { font-size:15px; margin:0 0 14px; font-weight:650 }
+  .addr { font:15px/1.8 ui-monospace,Consolas,monospace; word-break:break-all; margin:2px 0 }
+  .addr a { color:var(--accent); text-decoration:none }
+  .qr { display:flex; gap:18px; align-items:flex-start; flex-wrap:wrap }
+  .qr img { width:180px; height:180px; border:1px solid var(--line); border-radius:8px; background:#fff }
+  .hint { color:var(--muted); font-size:13px; font-weight:400 }
+  button { border:1px solid var(--line); background:#fff; color:var(--text); border-radius:7px; padding:7px 13px; cursor:pointer; font-size:13px }
+  button:hover { border-color:var(--accent); color:var(--accent) }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent) }
+  button.primary:hover { filter:brightness(.94); color:#fff }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px }
+  input { border:1px solid var(--line); border-radius:7px; padding:8px 10px; font:13px ui-monospace,Consolas,monospace; min-width:280px; flex:1 }
+  table { width:100%; border-collapse:collapse; font-size:13px }
+  th,td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:middle }
+  th { color:var(--muted); font-weight:500 }
+  .stats { display:flex; gap:10px }
+  .stat { background:#f8f9fb; border:1px solid var(--line); border-radius:8px; padding:8px 12px; min-width:0; flex:1 }
+  .stat b { display:block; font-size:18px; font-weight:650 }
+  .stat span { color:var(--muted); font-size:12px }
+  pre { margin:0; max-height:260px; overflow:auto; background:#111827; color:#d1d5db; border-radius:8px; padding:14px; font:12px/1.6 ui-monospace,Consolas,monospace; white-space:pre-wrap; word-break:break-all }
+  #toast { position:fixed; right:24px; bottom:24px; background:#1f2329; color:#fff; padding:10px 16px; border-radius:8px; opacity:0; transition:opacity .2s; pointer-events:none }
+  #toast.show { opacity:1 }
+  @media (max-width:760px){ main{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<header>
+  <h1>MPing · 电脑端</h1>
+  <p>后台服务。手机端填入下面的地址即可；日常无需操作。</p>
+</header>
+<main>
+  <section class="card">
+    <h2>手机连接地址</h2>
+    <div id="addresses"></div>
+    <div class="qr">
+      <img id="qr" alt="连接二维码">
+      <div class="hint">手机端输入上面的地址，或扫描二维码。</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>曲库与服务</h2>
+    <div class="row"><input id="library" placeholder="选择曲库目录后自动扫描"><button id="pickLibrary">选择目录</button><button class="primary" id="saveLibrary">保存</button></div>
+    <div class="row">
+      <button id="scanNow">重新扫描曲库</button>
+      <button id="regenerate">重新生成今日推荐</button>
+      <button id="backup">备份数据</button>
+    </div>
+    <div class="hint" id="scanState" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card wide">
+    <h2>运行统计</h2>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section class="card wide">
+    <h2>今日推荐 <span class="hint" id="todayDate"></span></h2>
+    <table><thead><tr><th style="width:48px">#</th><th>歌曲</th><th>艺人</th></tr></thead><tbody id="today"></tbody></table>
+  </section>
+
+  <section class="card wide">
+    <h2>诊断</h2>
+    <pre id="logs"></pre>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+const ADMIN_HEADERS = {'X-MPing-Admin':'1'};
+function esc(v){ return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg){ $('toast').textContent=msg; $('toast').classList.add('show'); setTimeout(()=>$('toast').classList.remove('show'),2200); }
+async function api(path, opts={}){
+  opts.headers = {...ADMIN_HEADERS, ...(opts.headers||{})};
+  const r=await fetch(path,opts);
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){toast(j.error||'操作失败'); throw new Error(j.error||'failed');}
+  return j;
+}
+function fmt(ts){ if(!ts) return '—'; return new Date(ts).toLocaleString('zh-CN',{hour12:false}); }
+
+async function refresh(){
+  let s;
+  try { s = await api('/admin/state'); } catch(e){ return; }
+  $('addresses').innerHTML = s.addresses.map((a,i)=>`<div class="addr">${i===0?'本机':'局域网'} · <a href="${esc(a)}" target="_blank">${esc(a)}</a></div>`).join('');
+  const primary = s.addresses.length>1 ? s.addresses[1] : s.addresses[0];
+  const qr = $('qr'); if(qr.dataset.for !== primary){ qr.src='/admin/qr?text='+encodeURIComponent(primary); qr.dataset.for=primary; }
+  if(document.activeElement!==$('library')) $('library').value=s.library_dir||'';
+  const p=s.scan_progress;
+  $('scanState').textContent = `${s.library_ready?'曲库已就绪':'曲库尚未就绪'} · 扫描 ${p.processed}/${p.found} · 上次 ${fmt(p.last_scan)}${p.last_err?' · '+p.last_err:''}`;
+  $('stats').innerHTML = Object.entries(s.counts||{}).map(([k,v])=>`<div class="stat"><b>${esc(v)}</b><span>${esc(({tracks:'曲目',missing:'暂不可用',playlists:'歌单',likes:'喜欢',dislikes:'不喜欢',plays:'播放'})[k]||k)}</span></div>`).join('');
+  $('todayDate').textContent = s.today_date || '';
+  $('today').innerHTML = (s.today||[]).map(t=>`<tr><td>${esc(t.rank)}</td><td>${esc(t.title)}</td><td>${esc(t.artist)}</td></tr>`).join('') || '<tr><td colspan="3" class="hint">今日推荐尚未生成；手机打开后会自动生成，也可以点“重新生成今日推荐”。</td></tr>';
+  $('logs').textContent=(s.recent_logs||[]).join('\n');
+}
+$('pickLibrary').onclick=async()=>{ const j=await api('/admin/pick-library',{method:'POST'}); if(j.path){ $('library').value=j.path; } };
+$('saveLibrary').onclick=async()=>{ await api('/admin/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({library_dir:$('library').value.trim()})}); toast('已保存，正在扫描'); await api('/admin/scan',{method:'POST'}); };
+$('scanNow').onclick=async()=>{ await api('/admin/scan',{method:'POST'}); toast('已开始扫描'); };
+$('regenerate').onclick=async()=>{ const j=await api('/admin/regenerate',{method:'POST'}); toast('已重新生成 '+(j.tracks||0)+' 首'); };
+$('backup').onclick=async()=>{
+  const r=await fetch('/admin/backup',{headers:ADMIN_HEADERS});
+  if(!r.ok){ const j=await r.json().catch(()=>({})); toast(j.error||'备份失败'); return; }
+  const blob=await r.blob();
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='mping-backup.db'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  toast('备份已下载');
+};
+// 后台任务完成会推送事件，收到就刷新；不轮询、不需要手动点。
+const events = new EventSource('/admin/events');
+events.addEventListener('refresh', () => refresh());
+refresh();
+</script>
+</body>
+</html>
